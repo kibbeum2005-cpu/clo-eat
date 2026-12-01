@@ -1036,3 +1036,4 @@ alter table public.user_settings  alter column user_id set default public.owner_
 alter table public.tpos           alter column user_id set default public.owner_id();
 
 -- (2026-12-01) 프로젝트 재개 후 기기별 옷장 반영
+-- (재시도)
