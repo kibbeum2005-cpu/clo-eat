@@ -33,9 +33,9 @@ export async function prepareImage(file) {
 
 /** 업로드 후 저장 경로(userId/uuid.jpg)를 반환 */
 export async function uploadImage(blob) {
-  // 폴더 이름은 서버가 접속 IP 로 계산한 내 id (스토리지 정책이 같은 값으로 검사한다)
+  // 폴더 이름은 서버가 기기 id 로 계산한 내 id (스토리지 정책이 같은 값으로 검사한다)
   const { data: userId, error: idError } = await supabase.rpc('my_owner_id');
-  if (idError || !userId) throw new Error('접속 정보(IP)를 확인할 수 없습니다.');
+  if (idError || !userId) throw new Error('기기 정보를 확인할 수 없습니다.');
   const path = `${userId}/${crypto.randomUUID()}.jpg`;
   const { error } = await supabase.storage.from(BUCKET).upload(path, blob, { contentType: 'image/jpeg' });
   if (error) throw error;

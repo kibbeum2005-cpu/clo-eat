@@ -1,23 +1,23 @@
--- 옷장 파먹기 - 스키마 (로그인 없음, 접속 IP 별 개인 옷장)
+-- 옷장 파먹기 - 스키마 (로그인 없음, 기기별 개인 옷장)
 -- Supabase 대시보드 > SQL Editor 에서 실행하세요. 여러 번 실행해도 안전합니다.
 
--- 요청자 식별: 로그인 대신 접속 IP 로 옷장을 나눈다.
--- 클라이언트가 보내는 값이 아니라 Supabase 앞단이 붙인 요청 헤더를 PostgREST/Storage 가 DB 설정으로 넘겨준 것만 쓴다.
---   1) cf-connecting-ip (Cloudflare 가 항상 덮어씀)  2) x-real-ip  3) x-forwarded-for 의 마지막 값(가장 가까운 프록시가 붙인 값)
--- IP 문자열을 그대로 저장하지 않고 md5 로 만든 uuid 를 user_id 로 쓴다.
+-- 요청자 식별: 로그인 대신 기기 id 로 옷장을 나눈다.
+-- 브라우저가 처음 접속할 때 랜덤 uuid(122비트)를 만들어 localStorage 에 저장하고, 모든 요청에 x-device-id 헤더로 보낸다.
+-- PostgREST/Storage 가 이 헤더를 DB 설정(request.headers)으로 넘겨주고, 아래 함수가 읽는다.
+-- 추측할 수 없는 랜덤 값이 곧 열쇠이므로, 다른 사람의 id 를 모르면 그 사람의 옷장에 접근할 수 없다.
+-- 저장되는 user_id 는 id 에 접두어를 붙여 md5 로 만든 uuid 이다.
 create or replace function public.owner_id()
 returns uuid
 language sql
 stable
 set search_path = public
 as $$
-  select case when ip is null then null else md5('closet-eat-up:' || ip)::uuid end
+  select case
+    when d ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    then md5('closet-eat-up:' || lower(d))::uuid
+  end
   from (
-    select coalesce(
-      nullif(btrim(h ->> 'cf-connecting-ip'), ''),
-      nullif(btrim(h ->> 'x-real-ip'), ''),
-      nullif(btrim(regexp_replace(coalesce(h ->> 'x-forwarded-for', ''), '^.*,', '')), '')
-    ) as ip
+    select btrim(coalesce(h ->> 'x-device-id', '')) as d
     from (select coalesce(nullif(current_setting('request.headers', true), ''), '{}')::json as h) x
   ) y
 $$;
@@ -113,7 +113,7 @@ declare
   v_log   public.daily_logs;
 begin
   if public.owner_id() is null then
-    raise exception '접속 정보(IP)를 확인할 수 없습니다.';
+    raise exception '기기 정보를 확인할 수 없습니다.';
   end if;
 
   select coalesce(array_agg(distinct x), '{}') into v_ids from unnest(p_clothes_ids) as x;
@@ -217,7 +217,7 @@ declare
   v_log public.daily_logs;
 begin
   if public.owner_id() is null then
-    raise exception '접속 정보(IP)를 확인할 수 없습니다.';
+    raise exception '기기 정보를 확인할 수 없습니다.';
   end if;
 
   update public.daily_logs
@@ -270,7 +270,7 @@ declare
   v_log     public.daily_logs;
 begin
   if public.owner_id() is null then
-    raise exception '접속 정보(IP)를 확인할 수 없습니다.';
+    raise exception '기기 정보를 확인할 수 없습니다.';
   end if;
   if p_date is null or p_today is null then
     raise exception '날짜가 올바르지 않습니다.';
@@ -320,7 +320,7 @@ declare
   v_log public.daily_logs;
 begin
   if public.owner_id() is null then
-    raise exception '접속 정보(IP)를 확인할 수 없습니다.';
+    raise exception '기기 정보를 확인할 수 없습니다.';
   end if;
 
   delete from public.daily_logs where date = p_date and user_id = public.owner_id() returning * into v_log;
@@ -350,7 +350,7 @@ declare
   n int := 0;
 begin
   if public.owner_id() is null then
-    raise exception '접속 정보(IP)를 확인할 수 없습니다.';
+    raise exception '기기 정보를 확인할 수 없습니다.';
   end if;
 
   for r in
@@ -393,7 +393,7 @@ declare
   v_new text := btrim(p_new);
 begin
   if public.owner_id() is null then
-    raise exception '접속 정보(IP)를 확인할 수 없습니다.';
+    raise exception '기기 정보를 확인할 수 없습니다.';
   end if;
   if p_kind not in ('category', 'tag') then
     raise exception '잘못된 종류입니다.';
@@ -439,7 +439,7 @@ declare
   v_used int;
 begin
   if public.owner_id() is null then
-    raise exception '접속 정보(IP)를 확인할 수 없습니다.';
+    raise exception '기기 정보를 확인할 수 없습니다.';
   end if;
   if p_kind not in ('category', 'tag') then
     raise exception '잘못된 종류입니다.';
@@ -529,7 +529,7 @@ declare
   v_seeded boolean;
 begin
   if public.owner_id() is null then
-    raise exception '접속 정보(IP)를 확인할 수 없습니다.';
+    raise exception '기기 정보를 확인할 수 없습니다.';
   end if;
 
   insert into public.user_settings (user_id) values (public.owner_id()) on conflict (user_id) do nothing;
@@ -577,7 +577,7 @@ declare
   v_new text := btrim(p_name);
 begin
   if public.owner_id() is null then
-    raise exception '접속 정보(IP)를 확인할 수 없습니다.';
+    raise exception '기기 정보를 확인할 수 없습니다.';
   end if;
 
   select name into v_old from public.tpos where id = p_id and user_id = public.owner_id();
@@ -609,7 +609,7 @@ declare
   v_new text := btrim(p_new);
 begin
   if public.owner_id() is null then
-    raise exception '접속 정보(IP)를 확인할 수 없습니다.';
+    raise exception '기기 정보를 확인할 수 없습니다.';
   end if;
   if p_kind not in ('category', 'tag') then
     raise exception '잘못된 종류입니다.';
@@ -668,7 +668,7 @@ declare
   v_used int;
 begin
   if public.owner_id() is null then
-    raise exception '접속 정보(IP)를 확인할 수 없습니다.';
+    raise exception '기기 정보를 확인할 수 없습니다.';
   end if;
   if p_kind not in ('category', 'tag') then
     raise exception '잘못된 종류입니다.';
@@ -754,7 +754,7 @@ declare
   v_count int;
 begin
   if public.owner_id() is null then
-    raise exception '접속 정보(IP)를 확인할 수 없습니다.';
+    raise exception '기기 정보를 확인할 수 없습니다.';
   end if;
   if coalesce(array_length(p_ids, 1), 0) = 0 then
     raise exception '선택된 옷이 없습니다.';
@@ -835,7 +835,7 @@ declare
   v_log     public.daily_logs;
 begin
   if public.owner_id() is null then
-    raise exception '접속 정보(IP)를 확인할 수 없습니다.';
+    raise exception '기기 정보를 확인할 수 없습니다.';
   end if;
   if p_date is null or p_today is null then
     raise exception '날짜가 올바르지 않습니다.';
@@ -885,7 +885,7 @@ declare
   v_log public.daily_logs;
 begin
   if public.owner_id() is null then
-    raise exception '접속 정보(IP)를 확인할 수 없습니다.';
+    raise exception '기기 정보를 확인할 수 없습니다.';
   end if;
   if p_photo_path is not null and split_part(p_photo_path, '/', 1) <> public.owner_id()::text then
     raise exception '사진 경로가 올바르지 않습니다.';
@@ -919,7 +919,7 @@ declare
   v_log public.daily_logs;
 begin
   if public.owner_id() is null then
-    raise exception '접속 정보(IP)를 확인할 수 없습니다.';
+    raise exception '기기 정보를 확인할 수 없습니다.';
   end if;
 
   delete from public.daily_logs where date = p_date and user_id = public.owner_id() returning * into v_log;
@@ -975,7 +975,7 @@ declare
   v_tpo   text := nullif(btrim(coalesce(p_tpo, '')), '');
 begin
   if public.owner_id() is null then
-    raise exception '접속 정보(IP)를 확인할 수 없습니다.';
+    raise exception '기기 정보를 확인할 수 없습니다.';
   end if;
   if v_tpo is null then
     raise exception 'TPO가 비어 있습니다.';
@@ -1019,10 +1019,10 @@ grant execute on function public.update_log_outfit(date, text, bigint[]) to anon
 -- (2026-11-06) GitHub Actions 자동 반영 동작 확인용 주석
 
 -- ─────────────────────────────────────────────
--- 14단계: 로그인 제거 → IP 별 옷장
+-- 14단계: 로그인 제거 → 기기별 옷장
 -- ─────────────────────────────────────────────
--- 이전 로그인 버전의 user_id → auth.users 외래키를 제거하고 기본값을 IP 기반 id 로 바꾼다.
--- (예전 계정으로 저장한 행은 user_id 가 IP 기반 id 와 달라 더 이상 보이지 않지만 삭제되지는 않는다.)
+-- 이전 로그인 버전의 user_id → auth.users 외래키를 제거하고 기본값을 기기 기반 id 로 바꾼다.
+-- (예전 계정으로 저장한 행은 user_id 가 기기 기반 id 와 달라 더 이상 보이지 않지만 삭제되지는 않는다.)
 alter table public.clothes        drop constraint if exists clothes_user_id_fkey;
 alter table public.daily_logs     drop constraint if exists daily_logs_user_id_fkey;
 alter table public.custom_options drop constraint if exists custom_options_user_id_fkey;
