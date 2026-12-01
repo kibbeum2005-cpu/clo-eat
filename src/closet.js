@@ -1048,7 +1048,7 @@ function bindEvents() {
 }
 
 export function initCloset(root) {
-  // 다른 계정으로 바꿔 로그인했을 때 이전 사용자의 데이터가 남지 않도록 초기화
+  // 화면을 다시 열 때 이전 데이터가 남지 않도록 초기화
   if (state.imagePreviewUrl) URL.revokeObjectURL(state.imagePreviewUrl);
   state.clothes = [];
   state.lastWorn = new Map();

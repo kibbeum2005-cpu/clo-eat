@@ -32,10 +32,10 @@
 
 ## 주요 기능
 
-### 🔐 로그인
-- 이메일 + 비밀번호 회원가입 / 로그인, **닉네임** 설정(화면에는 이메일 대신 닉네임이 보임)
-- 비밀번호 찾기(재설정 메일) 지원
-- 옷장은 **계정별로 완전히 분리**됩니다. 다른 사람의 데이터는 볼 수도, 바꿀 수도 없습니다.
+### 🌐 로그인 없이 바로 사용
+- 회원가입 · 로그인 없이 접속하면 바로 쓸 수 있습니다.
+- 옷장은 **접속 IP별로 따로 저장**됩니다. 같은 IP로 접속하면 같은 옷장이 보이고, 다른 IP의 데이터는 볼 수도 바꿀 수도 없습니다.
+- 주의: 같은 공유기·학교 와이파이를 쓰는 사람과는 옷장을 함께 쓰게 되고, IP가 바뀌면(와이파이↔LTE, 유동 IP) 다른 옷장이 보입니다.
 
 ### 👕 내 옷장
 - **옷 등록 · 수정 · 삭제**: 사진, 이름, 브랜드, 구매 가격, 카테고리, 스타일 태그
@@ -74,7 +74,7 @@
 |---|---|
 | 프런트엔드 | Vite 5 · 순수 JavaScript(ES Modules) · Tailwind CSS v4 · Lucide Icons |
 | 폰트 | 고운돋움(본문) · 주아(제목/강조), 앱에 포함해 외부 요청 없이 로드 |
-| 백엔드 | Supabase (Auth · Postgres + Row Level Security · Storage) |
+| 백엔드 | Supabase (Postgres + Row Level Security · Storage) |
 | 배포 | Vercel (GitHub `main` 푸시 시 자동 배포) |
 | 자동화 | GitHub Actions (`supabase/schema.sql` 변경 시 DB에 자동 반영) |
 
@@ -101,8 +101,6 @@ VITE_SUPABASE_ANON_KEY=<Supabase의 publishable(anon) key>
 
 ### 내 Supabase 프로젝트로 구성하기
 1. Supabase에서 새 프로젝트를 만들고 **SQL Editor**에서 `supabase/schema.sql` 전체를 실행합니다(여러 번 실행해도 안전하게 작성돼 있음).
-2. **Authentication → URL Configuration**에서 Site URL과 Redirect URLs에 서비스 주소(`http://localhost:5173`, 배포 주소)를 추가합니다.
-3. 바로 가입되게 하려면 **Authentication → Sign In / Providers → Email**에서 이메일 인증 확인을 끕니다.
 
 ### 배포 (Vercel)
 1. 이 저장소를 Vercel 프로젝트로 연결합니다(Framework: Vite 자동 감지).
@@ -117,8 +115,8 @@ GitHub 저장소 **Settings → Secrets and variables → Actions**에 `SUPABASE
 
 ## 보안
 
-- 모든 테이블에 **Row Level Security**를 적용해 사용자는 본인 데이터만 읽고 쓸 수 있습니다. 비로그인 상태의 조회·쓰기·함수 호출은 모두 거부됩니다.
-- 옷 · 착장 사진은 **비공개 저장소**에 사용자별 폴더로 저장되고, 임시 주소로만 보여 줍니다.
+- 모든 테이블에 **Row Level Security**를 적용해 접속 IP(서버가 요청 헤더에서 읽어 `owner_id()`로 계산)가 같은 데이터만 읽고 쓸 수 있습니다. 브라우저가 보내는 값은 신뢰하지 않습니다.
+- 옷 · 착장 사진은 **비공개 저장소**에 IP별 폴더로 저장되고, 임시 주소로만 보여 줍니다.
 - 사용자가 입력한 모든 값은 화면에 넣기 전에 이스케이프합니다(XSS 방지).
 - 배포 사이트에는 **CSP**, 클릭재킹 방지, MIME 스니핑 방지 등의 보안 헤더가 설정돼 있습니다(`vercel.json`).
 
@@ -128,9 +126,8 @@ GitHub 저장소 **Settings → Secrets and variables → Actions**에 `SUPABASE
 
 ```
 src/
-  main.js            진입점 · 로그인 상태에 따라 화면 전환
-  app.js             헤더(닉네임) · 탭
-  auth.js            로그인 / 회원가입 / 비밀번호 찾기 화면
+  main.js            진입점
+  app.js             헤더 · 탭
   closet.js          내 옷장 (등록·수정·삭제·필터·정렬·선택 수정)
   today.js           오늘 입기 (TPO 핏체크 · 짱구 옷장 경고 · 착장 확정)
   tpoManager.js      TPO 추가·수정·삭제
